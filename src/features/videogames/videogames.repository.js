@@ -1,6 +1,12 @@
 import { Op, QueryTypes } from 'sequelize'
 import { Genre, Platform, sequelize } from '../../config/database.js'
-import { mapVideogameDetail, mapVideogameListItem } from './videogames.mapper.js'
+import {
+  mapVideogamePublicListItem,
+  mapVideogameCartItem,
+  mapVideogameOrderItem,
+  mapVideogameDetail,
+  mapVideogameAdminListItem
+} from './videogames.mapper.js'
 
 const buildOrderSql = (order) => {
   if (!order || order === 'none') return 'ORDER BY v."name" ASC'
@@ -92,15 +98,6 @@ class VideogamesRepository {
         v."physicalGame",
         COALESCE(
           (
-            SELECT ARRAY_AGG(DISTINCT g."name")
-            FROM "videogame_genre" vg
-            INNER JOIN "Genres" g ON g."id" = vg."GenreId"
-            WHERE vg."VideogameId" = v."id" AND g."deleteAt" = false
-          ),
-          ARRAY[]::text[]
-        ) AS "Genres",
-        COALESCE(
-          (
             SELECT ARRAY_AGG(DISTINCT p."name")
             FROM "videogame_platform" vp
             INNER JOIN "Platforms" p ON p."id" = vp."PlatformId"
@@ -122,7 +119,7 @@ class VideogamesRepository {
     const count = Number(countRows[0]?.total ?? 0)
     return {
       count,
-      rows: rows.map(mapVideogameListItem)
+      rows: rows.map(mapVideogamePublicListItem)
     }
   }
 
@@ -135,9 +132,6 @@ class VideogamesRepository {
         v."image",
         v."released",
         v."price",
-        v."physicalGame",
-        v."stock",
-        v."enable",
         COALESCE(
           (
             SELECT ARRAY_AGG(DISTINCT g."name")
@@ -170,29 +164,43 @@ class VideogamesRepository {
     return mapVideogameDetail(rows[0])
   }
 
-  async findPublicByIdsView (ids) {
+  async findPublicByIdsView (ids, { includeDetails = false } = {}) {
     if (!Array.isArray(ids) || ids.length === 0) {
       return []
     }
 
-    const sql = `
+    if (!includeDetails) {
+      const leanSql = `
+        SELECT
+          v."id",
+          v."name",
+          v."image",
+          v."price",
+          v."physicalGame"
+        FROM "Videogames" v
+        WHERE v."id" IN (:ids)
+      `
+      const rows = await sequelize.query(leanSql, {
+        replacements: { ids },
+        type: QueryTypes.SELECT
+      })
+      return rows.map(mapVideogameCartItem)
+    }
+
+    const detailedSql = `
       SELECT
         v."id",
         v."name",
         v."description",
         v."image",
-        v."released",
         v."price",
         v."physicalGame",
-        v."stock",
-        v."enable",
-        v."deleteAt",
         COALESCE(
           (
             SELECT ARRAY_AGG(DISTINCT g."name")
             FROM "videogame_genre" vg
             INNER JOIN "Genres" g ON g."id" = vg."GenreId"
-            WHERE vg."VideogameId" = v."id"
+            WHERE vg."VideogameId" = v."id" AND g."deleteAt" = false
           ),
           ARRAY[]::text[]
         ) AS "Genres",
@@ -201,7 +209,7 @@ class VideogamesRepository {
             SELECT ARRAY_AGG(DISTINCT p."name")
             FROM "videogame_platform" vp
             INNER JOIN "Platforms" p ON p."id" = vp."PlatformId"
-            WHERE vp."VideogameId" = v."id"
+            WHERE vp."VideogameId" = v."id" AND p."deleteAt" = false
           ),
           ARRAY[]::text[]
         ) AS "Platforms"
@@ -209,12 +217,12 @@ class VideogamesRepository {
       WHERE v."id" IN (:ids)
     `
 
-    const rows = await sequelize.query(sql, {
+    const rows = await sequelize.query(detailedSql, {
       replacements: { ids },
       type: QueryTypes.SELECT
     })
 
-    return rows.map(mapVideogameListItem)
+    return rows.map(mapVideogameOrderItem)
   }
 
   // --- Operaciones ORM con BaseRepository (admin / mutaciones) ---
@@ -290,7 +298,7 @@ class VideogamesRepository {
     return {
       count,
       nombres,
-      rows: rows.map(mapVideogameListItem)
+      rows: rows.map(mapVideogameAdminListItem)
     }
   }
 

@@ -95,15 +95,16 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
       expect(p.body).toEqual([{ id: 1, name: 'PC' }])
     })
 
-    it('GET /videogames usa sequelize.query para vista pública paginada sin hidratar modelos', async () => {
+    it('GET /videogames usa sequelize.query para vista pública paginada sin hidratar modelos ni campos extra', async () => {
       const querySpy = vi.spyOn(sequelize, 'query')
         .mockResolvedValueOnce([{ total: 1 }])
         .mockResolvedValueOnce([
           {
             id: 'vg-1',
             name: 'Zelda',
+            image: 'zelda.png',
             price: 59.99,
-            Genres: ['Action', 'Adventure'],
+            physicalGame: true,
             Platforms: ['Switch']
           }
         ])
@@ -113,11 +114,17 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
         '/videogames?page=0&size=5&platforms=Switch&genres=Action&minPrice=10&maxPrice=70&name=Zelda&order=DESC_P'
       )
 
-      expect(res.status).toBe(201)
+      expect(res.status).toBe(200)
       expect(querySpy).toHaveBeenCalledTimes(2)
       expect(res.body.videogames).toHaveLength(1)
-      expect(res.body.videogames[0].genresText).toBe('Action, Adventure')
-      expect(res.body.videogames[0].platformsText).toBe('Switch')
+      expect(res.body.videogames[0]).toEqual({
+        id: 'vg-1',
+        name: 'Zelda',
+        image: 'zelda.png',
+        price: 59.99,
+        physicalGame: true,
+        Platforms: ['Switch']
+      })
       expect(res.body.PaginationData.totalItems).toBe(1)
     })
 
@@ -130,9 +137,6 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
           image: 'zelda.png',
           released: '2023-05-12',
           price: 59.99,
-          physicalGame: true,
-          stock: 5,
-          enable: true,
           Genres: ['Action'],
           Platforms: ['Switch']
         }
@@ -148,10 +152,19 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
       expect(res.status).toBe(200)
       expect(res.body.name).toBe('Zelda')
       expect(res.body.Genres).toEqual(['Action'])
+      expect(res.body.stock).toBeUndefined()
       expect(res.body.rated.avgScore).toBe(4.5)
     })
 
-    it('GET /games (admin) acepta filtros de plataforma, género, precio, nombre y orden', async () => {
+    it('GET /games (admin) exige rol admin y acepta filtros de plataforma, género, precio, nombre y orden', async () => {
+      const noTokenRes = await client.request('GET', '/games')
+      expect(noTokenRes.status).toBe(401)
+
+      const userRes = await client.request('GET', '/games', {
+        headers: { authorization: `Bearer ${userToken}` }
+      })
+      expect(userRes.status).toBe(403)
+
       vi.spyOn(Videogame, 'findAll').mockResolvedValue([
         { get: () => ({ name: 'Zelda' }) }
       ])
@@ -159,7 +172,7 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
         count: 1,
         rows: [
           {
-            get: () => ({ id: 'g-1', name: 'Zelda', price: 50 }),
+            get: () => ({ id: 'g-1', name: 'Zelda', price: 50, stock: 5, physicalGame: true, enable: true }),
             Genres: [{ name: 'Action' }],
             Platforms: [{ name: 'PC' }]
           }
@@ -168,12 +181,14 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
 
       const res = await client.request(
         'GET',
-        '/games?page=0&size=5&platforms=PC&genres=Action&minPrice=10&maxPrice=60&name=Zelda&order=ASC_P'
+        '/games?page=0&size=5&platforms=PC&genres=Action&minPrice=10&maxPrice=60&name=Zelda&order=ASC_P',
+        { headers: { authorization: `Bearer ${adminToken}` } }
       )
 
-      expect(res.status).toBe(201)
+      expect(res.status).toBe(200)
       expect(res.body.videogames).toHaveLength(1)
       expect(res.body.videogames[0].Genres).toEqual(['Action'])
+      expect(res.body.videogames[0].stock).toBe(5)
       expect(res.body.PaginationData.totalItems).toBe(1)
     })
   })
@@ -252,6 +267,30 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
       expect(okRes.status).toBe(201)
       expect(okRes.body.token).toBeTypeOf('string')
       expect(okRes.body.result.user.password).toBeUndefined()
+
+      const setCookie = okRes.headers.get('set-cookie') || ''
+      expect(setCookie).toContain('gw_session=')
+      expect(setCookie).toContain('HttpOnly')
+      expect(setCookie).toContain('SameSite=Lax')
+
+      const cookiePair = setCookie.split(';')[0]
+      vi.spyOn(User, 'findByPk').mockResolvedValueOnce({
+        id: 'u-valid',
+        email: 'valid@test.com',
+        role: 1,
+        enable: true,
+        deleteAt: false
+      })
+
+      const meRes = await client.request('GET', '/user/me', {
+        headers: { cookie: cookiePair }
+      })
+      expect(meRes.status).toBe(200)
+      expect(meRes.body.user.email).toBe('valid@test.com')
+
+      const logoutRes = await client.request('POST', '/user/logout')
+      expect(logoutRes.status).toBe(200)
+      expect(logoutRes.headers.get('set-cookie') || '').toContain('gw_session=;')
     })
 
     it('PUT /user/:id impide editar otros usuarios y evita escalada de privilegios', async () => {
@@ -317,8 +356,19 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
       expect(res.status).toBe(400)
     })
 
-    it('GET /getParchuseOrder valida que exista external_reference', async () => {
-      const res = await client.request('GET', '/getParchuseOrder')
+    it('GET /getParchuseOrder, /getOrdersByUserId y /getRatedPendingItemsByUserId requieren sesión y validan parámetros', async () => {
+      const noAuthOrder = await client.request('GET', '/getParchuseOrder')
+      expect(noAuthOrder.status).toBe(401)
+
+      const noAuthOrders = await client.request('GET', '/getOrdersByUserId?userID=user-uuid-1')
+      expect(noAuthOrders.status).toBe(401)
+
+      const noAuthPending = await client.request('GET', '/getRatedPendingItemsByUserId?userID=user-uuid-1')
+      expect(noAuthPending.status).toBe(401)
+
+      const res = await client.request('GET', '/getParchuseOrder', {
+        headers: { authorization: `Bearer ${userToken}` }
+      })
       expect(res.status).toBe(400)
     })
 

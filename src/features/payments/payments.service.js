@@ -199,7 +199,7 @@ class PaymentsService {
           totalCost += el.quantity * el.unitPrice
         })
 
-        const videogamesByIds = await this.videogamesRepository.findPublicByIdsView(ids)
+        const videogamesByIds = await this.videogamesRepository.findPublicByIdsView(ids, { includeDetails: true })
         ordersData.push({
           ...orderRow.get(),
           items: videogamesByIds.map((item) => {
@@ -235,7 +235,7 @@ class PaymentsService {
     let ratedPendingItems = []
     if (count) {
       const ids = rows.map((item) => item.itemId)
-      const videogamesByIds = await this.videogamesRepository.findPublicByIdsView(ids)
+      const videogamesByIds = await this.videogamesRepository.findPublicByIdsView(ids, { includeDetails: true })
       ratedPendingItems = videogamesByIds.map((item) => {
         const auxObj = rows.find((obj) => obj.itemId === item.id)
         return {

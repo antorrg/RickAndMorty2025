@@ -5,7 +5,67 @@ const normalizeStringArray = (items) => {
     .filter(Boolean)
 }
 
+const mapVideogamePublicListItem = (row) => {
+  const plain = typeof row.get === 'function' ? row.get({ plain: true }) : row
+  const platforms = normalizeStringArray(row.Platforms ?? plain.Platforms ?? plain.platforms)
+
+  return {
+    id: plain.id,
+    name: plain.name,
+    image: plain.image,
+    price: plain.price,
+    physicalGame: plain.physicalGame,
+    Platforms: platforms
+  }
+}
+
+const mapVideogameCartItem = (row) => {
+  const plain = typeof row.get === 'function' ? row.get({ plain: true }) : row
+
+  return {
+    id: plain.id,
+    name: plain.name,
+    image: plain.image,
+    price: plain.price,
+    physicalGame: plain.physicalGame
+  }
+}
+
+const mapVideogameOrderItem = (row) => {
+  const plain = typeof row.get === 'function' ? row.get({ plain: true }) : row
+  const genres = normalizeStringArray(row.Genres ?? plain.Genres ?? plain.genres)
+  const platforms = normalizeStringArray(row.Platforms ?? plain.Platforms ?? plain.platforms)
+
+  return {
+    id: plain.id,
+    name: plain.name,
+    description: plain.description,
+    image: plain.image,
+    price: plain.price,
+    physicalGame: plain.physicalGame,
+    Genres: genres,
+    Platforms: platforms
+  }
+}
+
 const mapVideogameDetail = (row) => {
+  const plain = typeof row.get === 'function' ? row.get({ plain: true }) : row
+  const genres = normalizeStringArray(row.Genres ?? plain.Genres ?? plain.genres)
+  const platforms = normalizeStringArray(row.Platforms ?? plain.Platforms ?? plain.platforms)
+
+  return {
+    id: plain.id,
+    name: plain.name,
+    description: plain.description,
+    image: plain.image,
+    released: plain.released,
+    price: plain.price,
+    Genres: genres,
+    Platforms: platforms
+  }
+}
+
+const mapVideogameAdminListItem = (row) => {
   const plain = typeof row.get === 'function' ? row.get({ plain: true }) : row
   const genres = normalizeStringArray(row.Genres ?? plain.Genres ?? plain.genres)
   const platforms = normalizeStringArray(row.Platforms ?? plain.Platforms ?? plain.platforms)
@@ -22,23 +82,6 @@ const mapVideogameDetail = (row) => {
     enable: plain.enable,
     Genres: genres,
     Platforms: platforms
-  }
-}
-
-const mapVideogameListItem = (row) => {
-  const plain = typeof row.get === 'function' ? row.get({ plain: true }) : { ...row }
-  const genres = normalizeStringArray(row.Genres ?? plain.Genres ?? plain.genres)
-  const platforms = normalizeStringArray(row.Platforms ?? plain.Platforms ?? plain.platforms)
-
-  delete plain.genres
-  delete plain.platforms
-
-  return {
-    ...plain,
-    Genres: genres,
-    Platforms: platforms,
-    genresText: genres.join(', '),
-    platformsText: platforms.join(', ')
   }
 }
 
@@ -60,7 +103,10 @@ const buildVideogamesPagination = (count, page, size) => {
 }
 
 export {
+  mapVideogamePublicListItem,
+  mapVideogameCartItem,
+  mapVideogameOrderItem,
   mapVideogameDetail,
-  mapVideogameListItem,
+  mapVideogameAdminListItem,
   buildVideogamesPagination
 }

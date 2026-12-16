@@ -20,7 +20,11 @@ const getUserIdByEmail = async (email) => {
 }
 
 const validUserCreate = async (req, res, next) => {
-  const { email, password, sub } = req.body
+  const { email, password, sub, idToken } = req.body
+
+  if (idToken) {
+    return next()
+  }
 
   if (!email) {
     return res.status(400).json({ error: 'missing email' })

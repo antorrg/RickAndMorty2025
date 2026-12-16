@@ -1,7 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
 import eh from '../../src/shared/utils/errorHandler.js'
 import { sanitizeUser } from '../../src/features/users/users.mapper.js'
-import { mapVideogameDetail } from '../../src/features/videogames/videogames.mapper.js'
+import {
+  mapVideogameDetail,
+  mapVideogamePublicListItem,
+  mapVideogameCartItem
+} from '../../src/features/videogames/videogames.mapper.js'
 import { emptyFavoritesResponse } from '../../src/features/favorites/favorites.mapper.js'
 
 describe('errorHandler y feature mappers', () => {
@@ -61,7 +65,7 @@ describe('errorHandler y feature mappers', () => {
       expect(cleanInstance.id).toBe('2')
     })
 
-    it('mapVideogameDetail normaliza Genres y Platforms desde objetos o strings SQL', () => {
+    it('mapVideogameDetail normaliza Genres y Platforms y omite campos innecesarios', () => {
       const mapped = mapVideogameDetail({
         id: 'g-1',
         name: 'Zelda',
@@ -76,8 +80,53 @@ describe('errorHandler y feature mappers', () => {
         Platforms: ['Switch']
       })
 
-      expect(mapped.Genres).toEqual(['Action', 'Adventure'])
-      expect(mapped.Platforms).toEqual(['Switch'])
+      expect(mapped).toEqual({
+        id: 'g-1',
+        name: 'Zelda',
+        description: 'Desc',
+        image: 'img.png',
+        released: '2023-05-12',
+        price: 59.99,
+        Genres: ['Action', 'Adventure'],
+        Platforms: ['Switch']
+      })
+    })
+
+    it('mapVideogamePublicListItem y mapVideogameCartItem exponen solo los campos requeridos', () => {
+      const listItem = mapVideogamePublicListItem({
+        id: 'g-1',
+        name: 'Zelda',
+        image: 'img.png',
+        price: 59.99,
+        physicalGame: false,
+        Genres: ['Action'],
+        Platforms: ['Switch']
+      })
+      expect(listItem).toEqual({
+        id: 'g-1',
+        name: 'Zelda',
+        image: 'img.png',
+        price: 59.99,
+        physicalGame: false,
+        Platforms: ['Switch']
+      })
+
+      const cartItem = mapVideogameCartItem({
+        id: 'g-1',
+        name: 'Zelda',
+        image: 'img.png',
+        price: 59.99,
+        physicalGame: false,
+        description: 'extra',
+        stock: 10
+      })
+      expect(cartItem).toEqual({
+        id: 'g-1',
+        name: 'Zelda',
+        image: 'img.png',
+        price: 59.99,
+        physicalGame: false
+      })
     })
 
     it('emptyFavoritesResponse devuelve estructura por defecto', () => {

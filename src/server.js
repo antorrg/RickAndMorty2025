@@ -14,7 +14,30 @@ if (env.Status === 'development') {
   server.use(morgan('short'))
 }
 
-server.use(cors())
+const getAllowedOrigins = () => {
+  const configured = env.UrlFront
+    ? env.UrlFront.split(',').map((o) => o.trim()).filter(Boolean)
+    : []
+  return [
+    ...configured,
+    'http://localhost:3000',
+    'http://localhost:5173',
+    'http://127.0.0.1:3000',
+    'http://127.0.0.1:5173'
+  ].map((o) => o.replace(/\/$/, ''))
+}
+
+server.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true)
+    const normalized = origin.replace(/\/$/, '')
+    if (getAllowedOrigins().includes(normalized)) {
+      return callback(null, true)
+    }
+    return callback(null, false)
+  },
+  credentials: true
+}))
 server.use(helmet())
 
 server.use(express.json())
