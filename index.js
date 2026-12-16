@@ -7,23 +7,26 @@
 
 // -----------------------------------------------------------------------------------------
 // todo-------------------- Refactorizado el 28-03-2025 ------------------------------------
+// ?======================== Nueva refactorización 16.12.2026 ==============================
 
 import server from './src/server.js'
-import { sequelize, startUp } from './src/database.js'
-import fillTables from './src/Controllers/VideoGames/databaseControllers/fillTables.js'
-import { appUserTable } from './src/utils/index.js'
-import s from './src/envConfig.js'
+import { startUp } from './src/config/database.js'
+import fillTables from './src/config/seeders/fillTables.js'
+import { appUserTable } from './src/config/seeders/createSUs.js'
+import env from './src/config/envConfig.js'
 
-server.listen(s.Port, async () => {
+async function serverBootstrap () {
   try {
     await startUp()
-    if (s.Status === 'development') {
-      await sequelize.sync({ force:true})
-   }
-    //await fillTables()
-    //await appUserTable()
-    console.log(`Server is running on port ${s.Port} ✔️\nServer ${s.Status}`)
+    await fillTables()
+    await appUserTable()
+    server.listen(env.Port, () => {
+      console.log(`Server is running on port ${env.Port} ✔️\nServer ${env.Status}`)
+    })
   } catch (error) {
-    console.error('Could not syncing with database', error)
+    console.error('Error initializing app: ', error)
+    throw error
   }
-})
+}
+
+serverBootstrap()

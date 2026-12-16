@@ -2,24 +2,23 @@ import express from 'express'
 import morgan from 'morgan'
 import cors from 'cors'
 import helmet from 'helmet'
-import mainRouter from './Routers/mainRouter.js'
-import validJson from './utils/validJson.js'
+import env from './config/envConfig.js'
+import mainRouter from './router.js'
+import eh from './shared/utils/errorHandler.js'
 
 const server = express()
 
+if (env.Status === 'development') {
+  server.use(morgan('dev'))
+} else if (env.Status === 'production') {
+  server.use(morgan('short'))
+}
+
 server.use(cors())
 server.use(helmet())
-server.use(morgan('dev'))
-server.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*') // update to match the domain you will make the request from  'http://localhost:3000'
-  res.header('Access-Control-Allow-Credentials', 'true')
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept,  Authorization, x-access-token')
-  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, DELETE')
-  next()
-})
 
 server.use(express.json())
-server.use(validJson)
+server.use(eh.validJson)
 
 server.use(mainRouter)
 

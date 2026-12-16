@@ -1,0 +1,15 @@
+# Excluir tests y configuración de testing de builds de contenedor
+tests/
+vitest.config.js
+coverage/
+*.test.js
+*.spec.js
+
+.env
+.env.development
+.env.test
+.env.test.local
+.env.local
+node_modules/
+.git/
+*.log
