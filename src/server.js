@@ -2,24 +2,47 @@ import express from 'express'
 import morgan from 'morgan'
 import cors from 'cors'
 import helmet from 'helmet'
-import mainRouter from './Routers/mainRouter.js'
-import validJson from './utils/validJson.js'
+import env from './config/envConfig.js'
+import mainRouter from './router.js'
+import eh from './shared/utils/errorHandler.js'
+import { responder } from './shared/utils/responder.js'
 
 const server = express()
 
-server.use(cors())
+if (env.Status === 'development') {
+  server.use(morgan('dev'))
+} else if (env.Status === 'production') {
+  server.use(morgan('short'))
+}
+
+const getAllowedOrigins = () => {
+  const configured = env.UrlFront
+    ? env.UrlFront.split(',').map((o) => o.trim()).filter(Boolean)
+    : []
+  return [
+    ...configured,
+    'http://localhost:3000',
+    'http://localhost:5173',
+    'http://127.0.0.1:3000',
+    'http://127.0.0.1:5173'
+  ].map((o) => o.replace(/\/$/, ''))
+}
+
+server.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true)
+    const normalized = origin.replace(/\/$/, '')
+    if (getAllowedOrigins().includes(normalized)) {
+      return callback(null, true)
+    }
+    return callback(null, false)
+  },
+  credentials: true
+}))
 server.use(helmet())
-server.use(morgan('dev'))
-server.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*') // update to match the domain you will make the request from  'http://localhost:3000'
-  res.header('Access-Control-Allow-Credentials', 'true')
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept,  Authorization, x-access-token')
-  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, DELETE')
-  next()
-})
 
 server.use(express.json())
-server.use(validJson)
+server.use(eh.validJson)
 
 server.use(mainRouter)
 
@@ -28,7 +51,7 @@ server.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   const message = err.message || 'Error del servidor'
   console.error(err)
   console.error('stack de error: ', err.stack)
-  res.status(status).json(message)
+  return responder(res, status, { error: message })
 })
 
 export default server

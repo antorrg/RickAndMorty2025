@@ -1,0 +1,15 @@
+# Excluir tests y configuración de testing del deploy en Railway
+tests/
+vitest.config.js
+coverage/
+*.test.js
+*.spec.js
+
+# Variables locales y caches
+.env
+.env.development
+.env.test
+.env.test.local
+.env.local
+node_modules/
+*.log
