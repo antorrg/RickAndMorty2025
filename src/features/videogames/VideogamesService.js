@@ -7,14 +7,9 @@ class VideogamesService {
     this.getRatingsByItemId = getRatingsByItemId
   }
 
-  async getPublicPaginated (query = {}) {
-    const page = +(query.page ?? 0)
-    const size = +(query.size ?? 5)
-    const { count, rows } = await this.videogamesRepository.findPublicPaginatedView({
-      ...query,
-      page,
-      size
-    })
+  async getPublicPaginated (query) {
+    const { page, size } = query
+    const { count, rows } = await this.videogamesRepository.findPublicPaginatedView(query)
 
     return {
       videogames: rows,
@@ -22,14 +17,9 @@ class VideogamesService {
     }
   }
 
-  async getAdminPaginated (query = {}) {
-    const page = +(query.page ?? 0)
-    const size = +(query.size ?? 5)
-    const { count, rows, nombres } = await this.videogamesRepository.findAdminPaginated({
-      ...query,
-      page,
-      size
-    })
+  async getAdminPaginated (query) {
+    const { page, size } = query
+    const { count, rows, nombres } = await this.videogamesRepository.findAdminPaginated(query)
 
     return {
       videogames: rows,
@@ -66,8 +56,8 @@ class VideogamesService {
     })
 
     if (isCreate) {
-      if (genres) await newGame.addGenres(genres)
-      if (platforms) await newGame.addPlatforms(platforms)
+      if (genres?.length) await newGame.addGenres(genres)
+      if (platforms?.length) await newGame.addPlatforms(platforms)
     }
 
     return { isCreate, game: newGame }
@@ -76,7 +66,7 @@ class VideogamesService {
   async updateGame (id, newData) {
     const videogame = await this.videogamesRepository.findById(id)
     if (!videogame) {
-      return { error: 'Videojuego no encontrado' }
+      eh.throwError('Videojuego no encontrado', 404)
     }
 
     const parsedData = {}
@@ -84,28 +74,18 @@ class VideogamesService {
     if (newData.description !== undefined) parsedData.description = newData.description
     if (newData.image !== undefined) parsedData.image = newData.image
     if (newData.released !== undefined) parsedData.released = new Date(newData.released)
-    if (newData.physicalGame !== undefined) parsedData.physicalGame = Boolean(newData.physicalGame)
-    if (newData.enable !== undefined) parsedData.enable = Boolean(newData.enable)
-
-    if (newData.price !== undefined) {
-      const price = parseFloat(newData.price)
-      if (isNaN(price)) return { error: 'Uno de los campos numéricos no es válido' }
-      parsedData.price = price
-    }
-
-    if (newData.stock !== undefined) {
-      const stock = parseInt(newData.stock, 10)
-      if (isNaN(stock)) return { error: 'Uno de los campos numéricos no es válido' }
-      parsedData.stock = stock
-    }
+    if (newData.physicalGame !== undefined) parsedData.physicalGame = newData.physicalGame
+    if (newData.enable !== undefined) parsedData.enable = newData.enable
+    if (newData.price !== undefined) parsedData.price = newData.price
+    if (newData.stock !== undefined) parsedData.stock = newData.stock
 
     await videogame.update(parsedData)
 
-    if (newData.platforms) {
+    if (newData.platforms !== undefined) {
       await videogame.setPlatforms(newData.platforms)
     }
 
-    if (newData.genres) {
+    if (newData.genres !== undefined) {
       await videogame.setGenres(newData.genres)
     }
 

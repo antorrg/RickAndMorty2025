@@ -5,6 +5,7 @@ import helmet from 'helmet'
 import env from './config/envConfig.js'
 import mainRouter from './router.js'
 import eh from './shared/utils/errorHandler.js'
+import { responder } from './shared/utils/responder.js'
 
 const server = express()
 
@@ -50,7 +51,7 @@ server.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   const message = err.message || 'Error del servidor'
   console.error(err)
   console.error('stack de error: ', err.stack)
-  res.status(status).json(message)
+  return responder(res, status, { error: message })
 })
 
 export default server

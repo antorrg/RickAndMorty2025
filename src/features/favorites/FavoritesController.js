@@ -1,4 +1,5 @@
 import eh from '../../shared/utils/errorHandler.js'
+import { responder } from '../../shared/utils/responder.js'
 
 class FavoritesController {
   constructor (favoritesService) {
@@ -6,22 +7,22 @@ class FavoritesController {
   }
 
   addFavorite = eh.catchController(async (req, res) => {
-    const userId = req.user.userId
+    const { userId } = req.userInfo
     const resp = await this.favoritesService.addFavorite(userId, req.body)
-    res.status(201).json(resp)
+    return responder(res, 201, resp)
   })
 
   getFavorites = eh.catchController(async (req, res) => {
-    const userId = req.user.userId
+    const { userId } = req.userInfo
     const response = await this.favoritesService.getFavorites(userId)
-    res.status(200).json(response)
+    return responder(res, 200, response)
   })
 
   deleteFavorite = eh.catchController(async (req, res) => {
-    const userId = req.user.userId
+    const { userId } = req.userInfo
     const { id } = req.params
     const del = await this.favoritesService.deleteFavorite(id, userId)
-    res.status(200).json(del)
+    return responder(res, 200, del)
   })
 }
 

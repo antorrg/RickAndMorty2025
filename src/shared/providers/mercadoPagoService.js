@@ -20,7 +20,7 @@ const getClient = () => {
   return cachedClient
 }
 
-const createPreference = async (preferenceBody) => {
+export const createPreference = async (preferenceBody) => {
   const client = getClient()
   const preference = new Preference(client)
   const result = await preference.create({ body: preferenceBody })
@@ -30,13 +30,13 @@ const createPreference = async (preferenceBody) => {
   return result
 }
 
-const getPaymentById = async (paymentId) => {
+export const getPaymentById = async (paymentId) => {
   const client = getClient()
   const payment = new Payment(client)
   return payment.get({ id: paymentId })
 }
 
-const validateWebhookSignature = ({ xSignature, xRequestId, dataId }) => {
+export const validateWebhookSignature = ({ xSignature, xRequestId, dataId }) => {
   if (!env.MpWebhookSecret) {
     console.warn('MERCADOPAGO_WEBHOOK_SECRET no está configurado; omitiendo validación de firma del webhook.')
     return true
@@ -57,12 +57,6 @@ const validateWebhookSignature = ({ xSignature, xRequestId, dataId }) => {
     }
     throw error
   }
-}
-
-export {
-  createPreference,
-  getPaymentById,
-  validateWebhookSignature
 }
 
 export default {

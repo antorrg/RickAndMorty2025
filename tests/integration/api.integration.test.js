@@ -1,4 +1,6 @@
+import crypto from 'node:crypto'
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
+import pkg from 'jsonwebtoken'
 import env from '../../src/config/envConfig.js'
 import server from '../../src/server.js'
 import {
@@ -13,9 +15,16 @@ import {
   sequelize
 } from '../../src/config/database.js'
 import PasswordHandler from '../../src/shared/utils/passwordHandler.js'
-import { generateToken } from '../../src/shared/auth/index.js'
+import Auth from '../../src/shared/auth/Auth.js'
 import { mercadoPagoService } from '../../src/shared/dependencies.js'
 import { createTestClient } from '../helpers/httpClient.js'
+
+const { sign } = pkg
+
+const ADMIN_UUID = '11111111-1111-4111-8111-111111111111'
+const USER_UUID = '22222222-2222-4222-8222-222222222222'
+const OTHER_UUID = '33333333-3333-4333-8333-333333333333'
+const GAME_UUID = '44444444-4444-4444-8444-444444444444'
 
 describe('API HTTP Integration Tests (nueva arquitectura features + shared)', () => {
   let client
@@ -40,8 +49,8 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
     env.UrlFront = 'https://front.example.com'
     env.MpWebhookSecret = ''
 
-    adminToken = generateToken({ id: 'admin-uuid-1', email: 'admin@test.com', role: 0 })
-    userToken = generateToken({ id: 'user-uuid-1', email: 'user@test.com', role: 1 })
+    adminToken = Auth.generateToken({ id: ADMIN_UUID, email: 'admin@test.com', role: 0 })
+    userToken = Auth.generateToken({ id: USER_UUID, email: 'user@test.com', role: 1 })
 
     client = await createTestClient(server)
   })
@@ -128,10 +137,14 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
       expect(res.body.PaginationData.totalItems).toBe(1)
     })
 
-    it('GET /games/:id consulta vista pública por SQL y adjunta ratings', async () => {
+    it('GET /games/:id consulta vista pública por SQL, valida UUIDv4 y adjunta ratings', async () => {
+      const badId = await client.request('GET', '/games/not-a-uuid')
+      expect(badId.status).toBe(400)
+      expect(badId.body).toHaveProperty('error')
+
       vi.spyOn(sequelize, 'query').mockResolvedValueOnce([
         {
-          id: 'vg-1',
+          id: GAME_UUID,
           name: 'Zelda',
           description: 'Classic',
           image: 'zelda.png',
@@ -147,7 +160,7 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
         .mockResolvedValueOnce([])
       vi.spyOn(Rating, 'count').mockResolvedValue(0)
 
-      const res = await client.request('GET', '/games/vg-1')
+      const res = await client.request('GET', `/games/${GAME_UUID}`)
 
       expect(res.status).toBe(200)
       expect(res.body.name).toBe('Zelda')
@@ -209,10 +222,17 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
       })
       expect(userGetUsers.status).toBe(403)
 
-      const userDeleteUser = await client.request('DELETE', '/user/other-id', {
+      const userDeleteUser = await client.request('DELETE', `/user/${OTHER_UUID}`, {
         headers: { authorization: `Bearer ${userToken}` }
       })
       expect(userDeleteUser.status).toBe(403)
+      expect(userDeleteUser.body).toHaveProperty('error')
+
+      const badUuidRes = await client.request('GET', '/user/no-es-uuid', {
+        headers: { authorization: `Bearer ${userToken}` }
+      })
+      expect(badUuidRes.status).toBe(400)
+      expect(badUuidRes.body).toHaveProperty('error')
     })
 
     it('POST /user registra usuario con password sin exponer el hash en la respuesta', async () => {
@@ -293,10 +313,86 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
       expect(logoutRes.headers.get('set-cookie') || '').toContain('gw_session=;')
     })
 
+    it('POST /user/auth0 verifica idToken JWKS, crea/loguea usuario y setea cookie HttpOnly', async () => {
+      const originalDomain = env.Auth0Domain
+      const originalClientId = env.Auth0ClientId
+      env.Auth0Domain = 'example.us.auth0.com'
+      env.Auth0ClientId = 'client-test-id'
+      Auth.clearJwksCache()
+
+      try {
+        const missingRes = await client.request('POST', '/user/auth0', { body: {} })
+        expect(missingRes.status).toBe(400)
+        expect(missingRes.body).toHaveProperty('error')
+
+        const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+        const publicJwk = { ...publicKey.export({ format: 'jwk' }), kid: 'int-kid-1', use: 'sig', alg: 'RS256' }
+
+        const idToken = sign(
+          {
+            sub: 'google-oauth2|42',
+            email: 'oauth@test.com',
+            nickname: 'oauthnick',
+            given_name: 'OAuth User',
+            picture: 'https://img.example.com/u.png'
+          },
+          privateKey,
+          {
+            algorithm: 'RS256',
+            keyid: 'int-kid-1',
+            issuer: 'https://example.us.auth0.com/',
+            audience: 'client-test-id',
+            expiresIn: '1h'
+          }
+        )
+
+        const realFetch = globalThis.fetch
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, opts) => {
+          if (String(url).includes('.well-known/jwks.json')) {
+            return { ok: true, json: async () => ({ keys: [publicJwk] }) }
+          }
+          return realFetch(url, opts)
+        })
+
+        vi.spyOn(User, 'findOne').mockResolvedValueOnce(null)
+        vi.spyOn(User, 'findOrCreate').mockResolvedValueOnce([
+          {
+            id: OTHER_UUID,
+            email: 'oauth@test.com',
+            role: 1,
+            enable: true,
+            sub: 'google-oauth2|42',
+            get: () => ({
+              id: OTHER_UUID,
+              email: 'oauth@test.com',
+              role: 1,
+              enable: true,
+              sub: 'google-oauth2|42',
+              password: null
+            })
+          },
+          true
+        ])
+
+        const auth0Res = await client.request('POST', '/user/auth0', {
+          body: { idToken }
+        })
+
+        expect(auth0Res.status).toBe(201)
+        expect(auth0Res.body.result.user.email).toBe('oauth@test.com')
+        expect(auth0Res.body.result.user.password).toBeUndefined()
+        expect(auth0Res.headers.get('set-cookie') || '').toContain('gw_session=')
+      } finally {
+        env.Auth0Domain = originalDomain
+        env.Auth0ClientId = originalClientId
+        Auth.clearJwksCache()
+      }
+    })
+
     it('PUT /user/:id impide editar otros usuarios y evita escalada de privilegios', async () => {
       vi.spyOn(User, 'findOne').mockResolvedValue(null)
 
-      const otherEdit = await client.request('PUT', '/user/otro-usuario-id', {
+      const otherEdit = await client.request('PUT', `/user/${OTHER_UUID}`, {
         headers: { authorization: `Bearer ${userToken}` },
         body: { nickname: 'hacker' }
       })
@@ -304,7 +400,7 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
 
       const updateMock = vi.fn().mockResolvedValue(undefined)
       vi.spyOn(User, 'findByPk').mockResolvedValue({
-        id: 'user-uuid-1',
+        id: USER_UUID,
         email: 'user@test.com',
         password: 'hashed-secret',
         nickname: 'old',
@@ -312,7 +408,7 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
         enable: true,
         update: updateMock,
         get: () => ({
-          id: 'user-uuid-1',
+          id: USER_UUID,
           email: 'user@test.com',
           password: 'hashed-secret',
           nickname: 'nuevoNick',
@@ -321,7 +417,7 @@ describe('API HTTP Integration Tests (nueva arquitectura features + shared)', ()
         })
       })
 
-      const selfEdit = await client.request('PUT', '/user/user-uuid-1', {
+      const selfEdit = await client.request('PUT', `/user/${USER_UUID}`, {
         headers: { authorization: `Bearer ${userToken}` },
         body: { nickname: 'nuevoNick', role: 0, enable: false }
       })

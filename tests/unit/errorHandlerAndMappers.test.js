@@ -19,25 +19,22 @@ describe('errorHandler y feature mappers', () => {
       }
     })
 
-    it('validJson responde 400 ante SyntaxError de JSON y propaga otros errores con next(err)', () => {
-      const res = {
-        status: vi.fn().mockReturnThis(),
-        json: vi.fn()
-      }
+    it('validJson delega error 400 a next ante SyntaxError de JSON y propaga otros errores', () => {
       const next = vi.fn()
 
       const syntaxErr = new SyntaxError('Unexpected token')
       syntaxErr.status = 400
       syntaxErr.body = '{bad'
 
-      eh.validJson(syntaxErr, {}, res, next)
-      expect(res.status).toHaveBeenCalledWith(400)
-      expect(res.json).toHaveBeenCalledWith({ error: 'Invalid JSON format' })
-      expect(next).not.toHaveBeenCalled()
+      eh.validJson(syntaxErr, {}, {}, next)
+      expect(next).toHaveBeenCalledOnce()
+      expect(next.mock.calls[0][0].status).toBe(400)
+      expect(next.mock.calls[0][0].message).toBe('Invalid JSON format')
 
+      const nextOther = vi.fn()
       const otherErr = new Error('Otro error')
-      eh.validJson(otherErr, {}, res, next)
-      expect(next).toHaveBeenCalledWith(otherErr)
+      eh.validJson(otherErr, {}, {}, nextOther)
+      expect(nextOther).toHaveBeenCalledWith(otherErr)
     })
 
     it('catchController reenvía rechazos async a next', async () => {

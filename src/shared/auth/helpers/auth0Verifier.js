@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import pkg from 'jsonwebtoken'
-import env from '../../config/envConfig.js'
-import eh from '../utils/errorHandler.js'
+import env from '../../../config/envConfig.js'
+import eh from '../../utils/errorHandler.js'
 
 const { decode, verify } = pkg
 

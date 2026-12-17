@@ -15,7 +15,8 @@ class GenresRepository {
   async findActiveByNameInsensitive (name) {
     return this.baseRepo.findOne({
       name: { [Op.iLike]: name },
-      deleteAt: false
+      deleteAt: false,
+      raw: true
     })
   }
 

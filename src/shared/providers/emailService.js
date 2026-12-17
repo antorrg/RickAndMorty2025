@@ -1,9 +1,7 @@
 import env from '../../config/envConfig.js'
 import welcomeEmailTemplate from './templates/welcomeEmail.js'
 import purchaseEmailTemplate from './templates/purchaseEmail.js'
-
-const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email'
-const DEFAULT_TIMEOUT_MS = 10000
+import { BREVO_API_URL, DEFAULT_TIMEOUT_MS } from '../utils/constants.js'
 
 const sendEmail = async ({ to, subject, html }) => {
   if (!to) {

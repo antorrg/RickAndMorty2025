@@ -11,7 +11,7 @@ class PlatformsRepository {
   }
 
   async findActiveByName (name) {
-    return this.baseRepo.findOne({ name, deleteAt: false })
+    return this.baseRepo.findOne({ name, deleteAt: false, raw: true })
   }
 
   async findById (id) {

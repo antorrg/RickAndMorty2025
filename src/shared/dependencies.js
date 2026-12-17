@@ -1,43 +1,32 @@
-import {
-  Genre,
-  Platform,
-  Favorite,
-  User,
-  Cart,
-  Videogame,
-  PurchaseOrder,
-  PurchaseOrderItems,
-  Rating
-} from '../config/database.js'
+import * as db from '../config/database.js'
 import BaseRepository from './repositories/BaseRepository.js'
 import mercadoPagoService from './providers/mercadoPagoService.js'
 import emailService from './providers/emailService.js'
-
-import GenresRepository from '../features/genres/genres.repository.js'
-import GenresService from '../features/genres/genres.service.js'
-import PlatformsRepository from '../features/platforms/platforms.repository.js'
-import PlatformsService from '../features/platforms/platforms.service.js'
-import FavoritesRepository from '../features/favorites/favorites.repository.js'
-import FavoritesService from '../features/favorites/favorites.service.js'
-import CartRepository from '../features/cart/cart.repository.js'
-import CartService from '../features/cart/cart.service.js'
-import UsersRepository from '../features/users/users.repository.js'
-import UsersService from '../features/users/users.service.js'
-import VideogamesRepository from '../features/videogames/videogames.repository.js'
-import VideogamesService from '../features/videogames/videogames.service.js'
-import PaymentsRepository from '../features/payments/payments.repository.js'
-import PaymentsService from '../features/payments/payments.service.js'
+import GenresRepository from '../features/genres/GenresRepository.js'
+import GenresService from '../features/genres/GenresService.js'
+import PlatformsRepository from '../features/platforms/PlatformsRepository.js'
+import PlatformsService from '../features/platforms/PlatformsService.js'
+import FavoritesRepository from '../features/favorites/FavoritesRepository.js'
+import FavoritesService from '../features/favorites/FavoritesService.js'
+import CartRepository from '../features/cart/CartRepository.js'
+import CartService from '../features/cart/CartService.js'
+import UsersRepository from '../features/users/UsersRepository.js'
+import UsersService from '../features/users/UsersService.js'
+import VideogamesRepository from '../features/videogames/VideogamesRepository.js'
+import VideogamesService from '../features/videogames/VideogamesService.js'
+import PaymentsRepository from '../features/payments/PaymentsRepository.js'
+import PaymentsService from '../features/payments/PaymentsService.js'
 
 // Repositorios base ORM (composición)
-const genreBaseRepo = new BaseRepository(Genre)
-const platformBaseRepo = new BaseRepository(Platform)
-const favoriteBaseRepo = new BaseRepository(Favorite)
-const userBaseRepo = new BaseRepository(User)
-const cartBaseRepo = new BaseRepository(Cart)
-const videogameBaseRepo = new BaseRepository(Videogame)
-const orderBaseRepo = new BaseRepository(PurchaseOrder)
-const orderItemsBaseRepo = new BaseRepository(PurchaseOrderItems)
-const ratingBaseRepo = new BaseRepository(Rating)
+const genreBaseRepo = new BaseRepository(db.Genre)
+const platformBaseRepo = new BaseRepository(db.Platform)
+const favoriteBaseRepo = new BaseRepository(db.Favorite)
+const userBaseRepo = new BaseRepository(db.User)
+const cartBaseRepo = new BaseRepository(db.Cart)
+const videogameBaseRepo = new BaseRepository(db.Videogame)
+const orderBaseRepo = new BaseRepository(db.PurchaseOrder)
+const orderItemsBaseRepo = new BaseRepository(db.PurchaseOrderItems)
+const ratingBaseRepo = new BaseRepository(db.Rating)
 
 // Features: Repositories + Services
 const genresRepository = new GenresRepository(genreBaseRepo)

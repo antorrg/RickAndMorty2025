@@ -1,4 +1,5 @@
 import eh from '../../shared/utils/errorHandler.js'
+import { responder } from '../../shared/utils/responder.js'
 
 class PaymentsController {
   constructor (paymentsService) {
@@ -6,32 +7,32 @@ class PaymentsController {
   }
 
   getOrdersByUserId = eh.catchController(async (req, res) => {
-    const { userID, page = 0, size = 5, status } = req.query
+    const { userID, page, size, status } = req.context.query
     const ordersData = await this.paymentsService.getOrdersByUserId(userID, page, size, status)
-    res.status(201).json(ordersData)
+    return responder(res, 200, ordersData)
   })
 
   getPurchaseOrder = eh.catchController(async (req, res) => {
-    const { external_reference: externalReference } = req.query
+    const { external_reference: externalReference } = req.context.query
     const orderData = await this.paymentsService.getPurchaseOrderByReference(externalReference)
-    res.status(201).json(orderData)
+    return responder(res, 200, orderData)
   })
 
   getRatedByItemId = eh.catchController(async (req, res) => {
     const { itemID } = req.params
     const response = await this.paymentsService.getRatedByItemId(itemID)
-    res.status(200).json(response)
+    return responder(res, 200, response)
   })
 
   getRatedPendingItemsByUserId = eh.catchController(async (req, res) => {
-    const { userID, page = 0, size = 5 } = req.query
+    const { userID, page, size } = req.context.query
     const ratedPendingItems = await this.paymentsService.getRatedPendingItemsByUserId(userID, page, size)
-    res.status(201).json(ratedPendingItems)
+    return responder(res, 200, ratedPendingItems)
   })
 
   createPurchaseOrder = eh.catchController(async (req, res) => {
     const response = await this.paymentsService.createPurchaseOrder(req.body)
-    res.status(201).json(response)
+    return responder(res, 201, response)
   })
 
   paymentWebhook = eh.catchController(async (req, res) => {
@@ -43,12 +44,12 @@ class PaymentsController {
       xSignature: req.headers['x-signature'],
       xRequestId: req.headers['x-request-id']
     })
-    res.status(201).json(response)
+    return responder(res, 201, response)
   })
 
   createUserRating = eh.catchController(async (req, res) => {
     const ratedData = await this.paymentsService.createUserRating(req.body)
-    res.status(201).json(ratedData)
+    return responder(res, 201, ratedData)
   })
 }
 

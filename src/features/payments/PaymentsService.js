@@ -18,7 +18,7 @@ class PaymentsService {
   }
 
   async createPurchaseOrder ({ userID, userEmail, items }) {
-    if (!items || items.length === 0) {
+    if (items.length === 0) {
       eh.throwError('No items attached', 400)
     }
 
@@ -46,17 +46,11 @@ class PaymentsService {
       eh.throwError('Items_not_created', 500)
     }
 
-    const normalizedItems = items.map((item) => ({
-      ...item,
-      quantity: Number(item.quantity),
-      unit_price: Number(item.unit_price)
-    }))
-
     const frontUrl = env.UrlFront ? env.UrlFront.replace(/\/$/, '') : ''
     const mpBaseUrl = env.MpPort ? env.MpPort.replace(/\/$/, '') : ''
 
     const preferenceBody = {
-      items: normalizedItems,
+      items,
       external_reference: `${order.id}-_${userEmail}-_${userID}`
     }
 
@@ -136,10 +130,6 @@ class PaymentsService {
   }
 
   async getPurchaseOrderByReference (externalReference) {
-    if (!externalReference || typeof externalReference !== 'string') {
-      eh.throwError('Missing external_reference parameter', 400)
-    }
-
     const [rawOrderId] = externalReference.split('-_')
     const orderId = parseInt(rawOrderId, 10)
     if (Number.isNaN(orderId)) {
@@ -174,13 +164,10 @@ class PaymentsService {
   }
 
   async getOrdersByUserId (userID, page = 0, size = 5, status) {
-    const parsedPage = Number(page)
-    const parsedSize = Number(size)
-
     const { count, rows } = await this.paymentsRepository.findPaginatedOrdersByUser(
       userID,
-      parsedPage,
-      parsedSize,
+      page,
+      size,
       status
     )
 
@@ -218,18 +205,15 @@ class PaymentsService {
 
     return {
       ordersData,
-      PaginationData: buildPaymentsPagination(count, parsedPage, parsedSize)
+      PaginationData: buildPaymentsPagination(count, page, size)
     }
   }
 
   async getRatedPendingItemsByUserId (userID, page = 0, size = 5) {
-    const parsedPage = +page
-    const parsedSize = +size
-
     const { count, rows } = await this.paymentsRepository.findPaginatedPendingRatingsByUser(
       userID,
-      parsedPage,
-      parsedSize
+      page,
+      size
     )
 
     let ratedPendingItems = []
@@ -249,7 +233,7 @@ class PaymentsService {
 
     return {
       ratedPendingItems,
-      PaginationData: buildPaymentsPagination(count, parsedPage, parsedSize)
+      PaginationData: buildPaymentsPagination(count, page, size)
     }
   }
 

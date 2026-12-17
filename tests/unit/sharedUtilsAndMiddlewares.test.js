@@ -2,9 +2,9 @@ import { describe, it, expect, vi } from 'vitest'
 import BaseRepository from '../../src/shared/repositories/BaseRepository.js'
 import PasswordHandler from '../../src/shared/utils/passwordHandler.js'
 import UuidHandler from '../../src/shared/utils/uuidHandler.js'
-import MiddlewareHandler from '../../src/shared/middlewares/MiddlewareHandler.js'
+import { responder } from '../../src/shared/utils/responder.js'
 
-describe('BaseRepository, PasswordHandler, UuidHandler y MiddlewareHandler', () => {
+describe('BaseRepository, PasswordHandler, UuidHandler y responder', () => {
   describe('BaseRepository', () => {
     it('delega métodos ORM comunes y ejecuta softDelete correctamente', async () => {
       const updateMock = vi.fn().mockResolvedValue(undefined)
@@ -29,7 +29,7 @@ describe('BaseRepository, PasswordHandler, UuidHandler y MiddlewareHandler', () 
     })
   })
 
-  describe('PasswordHandler & UuidHandler', () => {
+  describe('PasswordHandler, UuidHandler y responder', () => {
     it('PasswordHandler hashea, compara y retorna false ante null sin crashear', async () => {
       const hashed = await PasswordHandler.hash('Secret123!')
       expect(await PasswordHandler.compare('Secret123!', hashed)).toBe(true)
@@ -43,40 +43,15 @@ describe('BaseRepository, PasswordHandler, UuidHandler y MiddlewareHandler', () 
       expect(UuidHandler.isValid('no-es-uuid')).toBe(false)
       expect(UuidHandler.isValid(null)).toBe(false)
     })
-  })
 
-  describe('MiddlewareHandler', () => {
-    it('validateFieldsWithItems llama a next solo una vez si falta un campo en un item', () => {
-      const mw = MiddlewareHandler.validateFieldsWithItems(
-        [{ name: 'userID', type: 'string' }],
-        [{ name: 'id', type: 'string' }, { name: 'quantity', type: 'int' }],
-        'items'
-      )
-
-      const req = {
-        body: {
-          userID: 'u-1',
-          items: [{ id: 'g-1' }] // falta quantity
-        }
+    it('responder envía status y JSON de forma consistente', () => {
+      const res = {
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn().mockReturnThis()
       }
-      const next = vi.fn()
-
-      mw(req, {}, next)
-
-      expect(next).toHaveBeenCalledTimes(1)
-      expect(next.mock.calls[0][0]).toBeInstanceOf(Error)
-      expect(next.mock.calls[0][0].status).toBe(400)
-    })
-
-    it('middUuid valida UUIDs en req.params usando UuidHandler', () => {
-      const mw = MiddlewareHandler.middUuid('id')
-      const nextBad = vi.fn()
-      mw({ params: { id: 'invalid' } }, {}, nextBad)
-      expect(nextBad.mock.calls[0][0]).toBeInstanceOf(Error)
-
-      const nextOk = vi.fn()
-      mw({ params: { id: UuidHandler.generate() } }, {}, nextOk)
-      expect(nextOk).toHaveBeenCalledWith()
+      responder(res, 200, { ok: true })
+      expect(res.status).toHaveBeenCalledWith(200)
+      expect(res.json).toHaveBeenCalledWith({ ok: true })
     })
   })
 })

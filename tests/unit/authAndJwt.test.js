@@ -2,29 +2,18 @@ import crypto from 'node:crypto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import pkg from 'jsonwebtoken'
 import env from '../../src/config/envConfig.js'
-import {
-  generateToken,
-  verifyToken,
-  checkRole,
-  setAuthCookie,
-  clearAuthCookie,
-  parseCookies,
-  verifyAuth0IdToken,
-  clearJwksCache
-} from '../../src/shared/auth/index.js'
+import Auth from '../../src/shared/auth/Auth.js'
 
 const { sign } = pkg
 
 const createRes = () => {
   const res = {}
-  res.status = vi.fn().mockReturnValue(res)
-  res.json = vi.fn().mockReturnValue(res)
   res.cookie = vi.fn().mockReturnValue(res)
   res.clearCookie = vi.fn().mockReturnValue(res)
   return res
 }
 
-describe('JWT & Role Middlewares (shared/auth)', () => {
+describe('Auth static class (shared/auth/Auth.js)', () => {
   let originalSecret
   let originalAuth0Domain
   let originalAuth0ClientId
@@ -34,7 +23,7 @@ describe('JWT & Role Middlewares (shared/auth)', () => {
     originalAuth0Domain = env.Auth0Domain
     originalAuth0ClientId = env.Auth0ClientId
     env.SecretKey = 'unit-test-secret-key'
-    clearJwksCache()
+    Auth.clearJwksCache()
   })
 
   afterEach(() => {
@@ -44,60 +33,60 @@ describe('JWT & Role Middlewares (shared/auth)', () => {
     vi.restoreAllMocks()
   })
 
-  describe('generateToken + verifyToken', () => {
-    it('rechaza con 401 si no se envía token', () => {
+  describe('Auth.generateToken + Auth.verifyToken', () => {
+    it('delega error 401 a next si no se envía token', () => {
       const req = { headers: {} }
-      const res = createRes()
       const next = vi.fn()
 
-      verifyToken(req, res, next)
+      Auth.verifyToken(req, createRes(), next)
 
-      expect(res.status).toHaveBeenCalledWith(401)
-      expect(next).not.toHaveBeenCalled()
+      expect(next).toHaveBeenCalledOnce()
+      const err = next.mock.calls[0][0]
+      expect(err).toBeInstanceOf(Error)
+      expect(err.status).toBe(401)
     })
 
-    it('rechaza con 401 si el token es inválido', () => {
+    it('delega error 401 a next si el token es inválido', () => {
       const req = { headers: { authorization: 'Bearer token-invalido' } }
-      const res = createRes()
       const next = vi.fn()
 
-      verifyToken(req, res, next)
+      Auth.verifyToken(req, createRes(), next)
 
-      expect(res.status).toHaveBeenCalledWith(401)
-      expect(res.json).toHaveBeenCalledWith({ error: 'Token inválido.' })
-      expect(next).not.toHaveBeenCalled()
+      expect(next).toHaveBeenCalledOnce()
+      const err = next.mock.calls[0][0]
+      expect(err.status).toBe(401)
+      expect(err.message).toBe('Token inválido.')
     })
 
-    it('rechaza con 401 si el token está expirado', () => {
+    it('delega error 401 a next si el token está expirado', () => {
       const expiredToken = sign({ userId: 'u-1', email: 'a@b.com', role: 1 }, env.SecretKey, { expiresIn: -10 })
       const req = { headers: { 'x-access-token': expiredToken } }
-      const res = createRes()
       const next = vi.fn()
 
-      verifyToken(req, res, next)
+      Auth.verifyToken(req, createRes(), next)
 
-      expect(res.status).toHaveBeenCalledWith(401)
-      expect(res.json).toHaveBeenCalledWith({ error: 'Token expirado.' })
-      expect(next).not.toHaveBeenCalled()
+      expect(next).toHaveBeenCalledOnce()
+      const err = next.mock.calls[0][0]
+      expect(err.status).toBe(401)
+      expect(err.message).toBe('Token expirado.')
     })
 
     it('acepta Bearer token válido y popula req.user y req.userInfo correctamente', () => {
-      const token = generateToken({ id: 'uuid-admin-1', email: 'admin@test.com', role: 0 })
+      const token = Auth.generateToken({ id: 'uuid-admin-1', email: 'admin@test.com', role: 0 })
       const req = { headers: { authorization: `Bearer ${token}` } }
-      const res = createRes()
       const next = vi.fn()
 
-      verifyToken(req, res, next)
+      Auth.verifyToken(req, createRes(), next)
 
-      expect(next).toHaveBeenCalledOnce()
+      expect(next).toHaveBeenCalledWith()
       expect(req.user.userId).toBe('uuid-admin-1')
       expect(req.userInfo).toEqual({ userId: 'uuid-admin-1', userRole: 0 })
     })
 
-    it('acepta JWT desde cookie HttpOnly (gw_session) y soporta setAuthCookie/clearAuthCookie', () => {
-      const token = generateToken({ id: 'uuid-cookie-1', email: 'cookie@test.com', role: 1 })
+    it('acepta JWT desde cookie HttpOnly (gw_session) y soporta setCookie/clearCookie', () => {
+      const token = Auth.generateToken({ id: 'uuid-cookie-1', email: 'cookie@test.com', role: 1 })
       const res = createRes()
-      setAuthCookie(res, token)
+      Auth.setCookie(res, token)
       expect(res.cookie).toHaveBeenCalledWith(
         'gw_session',
         token,
@@ -106,13 +95,13 @@ describe('JWT & Role Middlewares (shared/auth)', () => {
 
       const req = { headers: { cookie: `other=1; gw_session=${encodeURIComponent(token)}` } }
       const next = vi.fn()
-      verifyToken(req, createRes(), next)
+      Auth.verifyToken(req, createRes(), next)
 
-      expect(next).toHaveBeenCalledOnce()
+      expect(next).toHaveBeenCalledWith()
       expect(req.userInfo).toEqual({ userId: 'uuid-cookie-1', userRole: 1 })
-      expect(parseCookies(req.headers.cookie).gw_session).toBe(token)
+      expect(Auth.parseCookies(req.headers.cookie).gw_session).toBe(token)
 
-      clearAuthCookie(res)
+      Auth.clearCookie(res)
       expect(res.clearCookie).toHaveBeenCalledWith(
         'gw_session',
         expect.objectContaining({ httpOnly: true, sameSite: 'lax', path: '/' })
@@ -120,7 +109,7 @@ describe('JWT & Role Middlewares (shared/auth)', () => {
     })
   })
 
-  describe('verifyAuth0IdToken (JWKS RS256)', () => {
+  describe('Auth.verifyAuth0IdToken (JWKS RS256)', () => {
     it('verifica criptográficamente un id_token RS256 firmado con la JWK de Auth0', async () => {
       env.Auth0Domain = 'example.us.auth0.com'
       env.Auth0ClientId = 'client-123'
@@ -151,7 +140,7 @@ describe('JWT & Role Middlewares (shared/auth)', () => {
         json: async () => ({ keys: [publicJwk] })
       })
 
-      const verified = await verifyAuth0IdToken(idToken)
+      const verified = await Auth.verifyAuth0IdToken(idToken)
       expect(verified).toEqual({
         sub: 'google-oauth2|999',
         email: 'auth0user@test.com',
@@ -161,7 +150,7 @@ describe('JWT & Role Middlewares (shared/auth)', () => {
       })
     })
 
-    it('rechaza con 401 si el id_token tiene firma o audience inválidos', async () => {
+    it('rechaza con 401 si el id_token tiene audience inválido', async () => {
       env.Auth0Domain = 'example.us.auth0.com'
       env.Auth0ClientId = 'client-123'
 
@@ -185,42 +174,37 @@ describe('JWT & Role Middlewares (shared/auth)', () => {
         json: async () => ({ keys: [publicJwk] })
       })
 
-      await expect(verifyAuth0IdToken(badAudienceToken)).rejects.toMatchObject({ status: 401 })
+      await expect(Auth.verifyAuth0IdToken(badAudienceToken)).rejects.toMatchObject({ status: 401 })
     })
   })
 
-  describe('checkRole', () => {
-    it('rechaza con 401 si falta req.userInfo', () => {
-      const req = {}
-      const res = createRes()
+  describe('Auth.checkRole', () => {
+    it('delega 401 a next si falta req.userInfo', () => {
       const next = vi.fn()
 
-      checkRole([0, 2])(req, res, next)
+      Auth.checkRole([0, 2])({}, createRes(), next)
 
-      expect(res.status).toHaveBeenCalledWith(401)
-      expect(next).not.toHaveBeenCalled()
+      expect(next).toHaveBeenCalledOnce()
+      expect(next.mock.calls[0][0].status).toBe(401)
     })
 
-    it('rechaza con 403 si el rol del usuario no está permitido', () => {
+    it('delega 403 a next si el rol del usuario no está permitido', () => {
       const req = { userInfo: { userId: 'u-1', userRole: 1 } }
-      const res = createRes()
       const next = vi.fn()
 
-      checkRole([0, 2])(req, res, next)
+      Auth.checkRole([0, 2])(req, createRes(), next)
 
-      expect(res.status).toHaveBeenCalledWith(403)
-      expect(next).not.toHaveBeenCalled()
+      expect(next).toHaveBeenCalledOnce()
+      expect(next.mock.calls[0][0].status).toBe(403)
     })
 
     it('permite pasar si el rol del usuario está incluido en allowedRoles', () => {
       const req = { userInfo: { userId: 'u-admin', userRole: 0 } }
-      const res = createRes()
       const next = vi.fn()
 
-      checkRole([0, 2])(req, res, next)
+      Auth.checkRole([0, 2])(req, createRes(), next)
 
-      expect(next).toHaveBeenCalledOnce()
-      expect(res.status).not.toHaveBeenCalled()
+      expect(next).toHaveBeenCalledWith()
     })
   })
 })

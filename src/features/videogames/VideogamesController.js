@@ -1,4 +1,5 @@
 import eh from '../../shared/utils/errorHandler.js'
+import { responder } from '../../shared/utils/responder.js'
 
 class VideogamesController {
   constructor (videogamesService) {
@@ -6,42 +7,42 @@ class VideogamesController {
   }
 
   getAdminList = eh.catchController(async (req, res) => {
-    const videogamesData = await this.videogamesService.getAdminPaginated(req.query)
-    res.status(200).json(videogamesData)
+    const videogamesData = await this.videogamesService.getAdminPaginated(req.context.query)
+    return responder(res, 200, videogamesData)
   })
 
   getPublicList = eh.catchController(async (req, res) => {
-    const videogamesData = await this.videogamesService.getPublicPaginated(req.query)
-    res.status(200).json(videogamesData)
+    const videogamesData = await this.videogamesService.getPublicPaginated(req.context.query)
+    return responder(res, 200, videogamesData)
   })
 
   getDetail = eh.catchController(async (req, res) => {
     const { id } = req.params
     const response = await this.videogamesService.getPublicDetail(id)
-    res.status(200).json(response)
+    return responder(res, 200, response)
   })
 
   getByIds = eh.catchController(async (req, res) => {
     const { ids } = req.body
     const videogamesData = await this.videogamesService.getByIds(ids)
-    res.status(200).json(videogamesData)
+    return responder(res, 200, videogamesData)
   })
 
   create = eh.catchController(async (req, res) => {
     const response = await this.videogamesService.createGame(req.body)
-    res.status(201).json(response)
+    return responder(res, 201, response)
   })
 
   update = eh.catchController(async (req, res) => {
     const { id } = req.params
     const response = await this.videogamesService.updateGame(id, req.body)
-    res.status(200).json(response)
+    return responder(res, 200, response)
   })
 
   remove = eh.catchController(async (req, res) => {
     const { id } = req.params
     const response = await this.videogamesService.deleteGame(id)
-    res.status(200).json(response)
+    return responder(res, 200, response)
   })
 }
 

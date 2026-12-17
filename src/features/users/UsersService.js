@@ -1,7 +1,7 @@
 import env from '../../config/envConfig.js'
 import eh from '../../shared/utils/errorHandler.js'
 import PasswordHandler from '../../shared/utils/passwordHandler.js'
-import { generateToken, getSuperUserEmails } from '../../shared/auth/index.js'
+import Auth from '../../shared/auth/Auth.js'
 import { buildUsersPagination } from './users.mapper.js'
 
 class UsersService {
@@ -10,7 +10,7 @@ class UsersService {
     this.emailService = emailService
   }
 
-  async registerOrLoginWithAuth0 ({ email, password, nickname, given_name: givenName, picture, sub }) {
+  async registerOrLoginWithAuth0 ({ email, nickname = '', given_name: givenName = '', picture = null, sub }) {
     const existingUser = await this.usersRepository.findActiveByEmail(email)
 
     if (existingUser) {
@@ -22,7 +22,7 @@ class UsersService {
       }
       if (existingUser.sub) {
         if (existingUser.sub === sub) {
-          const token = generateToken(existingUser)
+          const token = Auth.generateToken(existingUser)
           return {
             result: { isCreate: false, user: this.usersRepository.toPublic(existingUser) },
             token
@@ -35,7 +35,7 @@ class UsersService {
 
     const [newUser, isCreate] = await this.usersRepository.findOrCreateActive(email, {
       email,
-      password,
+      password: null,
       nickname,
       given_name: givenName,
       picture,
@@ -43,7 +43,7 @@ class UsersService {
     })
 
     await this.emailService.sendWelcomeEmail(newUser.email)
-    const token = generateToken(newUser)
+    const token = Auth.generateToken(newUser)
     return {
       result: { isCreate, user: this.usersRepository.toPublic(newUser) },
       token
@@ -56,9 +56,10 @@ class UsersService {
       eh.throwError('El usuario ya tiene cuenta', 409)
     }
 
+    const hashedPassword = await PasswordHandler.hash(password)
     const newUser = await this.usersRepository.create({
       email,
-      password,
+      password: hashedPassword,
       nickname: '',
       given_name: '',
       picture: env.Image || undefined,
@@ -66,7 +67,7 @@ class UsersService {
     })
 
     await this.emailService.sendWelcomeEmail(newUser.email)
-    const token = generateToken(newUser)
+    const token = Auth.generateToken(newUser)
     return {
       result: { isCreate: true, user: this.usersRepository.toPublic(newUser) },
       token
@@ -87,7 +88,7 @@ class UsersService {
       eh.throwError('Email o password no validos', 401)
     }
 
-    const token = generateToken(user)
+    const token = Auth.generateToken(user)
     return {
       result: { isCreate: false, user: this.usersRepository.toPublic(user) },
       token
@@ -95,18 +96,16 @@ class UsersService {
   }
 
   async getPaginatedUsers (page = 0, size = 20) {
-    const parsedPage = +page
-    const parsedSize = +size
-    const excludedEmails = getSuperUserEmails()
+    const excludedEmails = Auth.getSuperUserEmails()
 
     const { count, rows } = await this.usersRepository.findPaginatedExcludingEmails(
       excludedEmails,
-      parsedPage,
-      parsedSize
+      page,
+      size
     )
 
     return {
-      PaginationData: buildUsersPagination(count, parsedPage, parsedSize),
+      PaginationData: buildUsersPagination(count, page, size),
       users: rows
     }
   }
@@ -117,10 +116,6 @@ class UsersService {
       eh.throwError('User not found', 404)
     }
     return user
-  }
-
-  async getAllUsers () {
-    return this.usersRepository.findAllPublic()
   }
 
   async updateUser (id, newData, requester = {}) {
@@ -144,14 +139,13 @@ class UsersService {
 
       if (isAdmin) {
         if (newData.role !== undefined) {
-          const parsedRole = Number(newData.role)
-          if (!Number.isInteger(parsedRole) || ![0, 1, 2].includes(parsedRole)) {
+          if (![0, 1, 2].includes(newData.role)) {
             eh.throwError('El campo role no es válido', 400)
           }
-          parsedData.role = parsedRole
+          parsedData.role = newData.role
         }
         if (newData.enable !== undefined) {
-          parsedData.enable = Boolean(newData.enable)
+          parsedData.enable = newData.enable
         }
       }
 
@@ -159,37 +153,6 @@ class UsersService {
     } else {
       const hashedPassword = await PasswordHandler.hash(newData.password)
       await user.update({ password: hashedPassword })
-    }
-
-    return this.usersRepository.toPublic(user)
-  }
-
-  async updateSuperUser (id, newData) {
-    const user = await this.usersRepository.findById(id)
-    if (!user) {
-      eh.throwError('Usuario no encontrado', 404)
-    }
-
-    if (newData) {
-      const parsedData = {}
-      if (newData.password) {
-        parsedData.password = await PasswordHandler.hash(newData.password)
-      }
-      if (newData.given_name !== undefined) parsedData.given_name = newData.given_name
-      if (newData.picture !== undefined) parsedData.picture = newData.picture
-      if (newData.nickname !== undefined) parsedData.nickname = newData.nickname
-      if (newData.country !== undefined) parsedData.country = newData.country
-      if (newData.role !== undefined) {
-        const parsedRole = Number(newData.role)
-        if (!Number.isInteger(parsedRole) || ![0, 1, 2].includes(parsedRole)) {
-          eh.throwError('El campo role no es válido', 400)
-        }
-        parsedData.role = parsedRole
-      }
-      if (newData.enable !== undefined) parsedData.enable = Boolean(newData.enable)
-      if (newData.deleteAt !== undefined) parsedData.deleteAt = Boolean(newData.deleteAt)
-
-      await user.update(parsedData)
     }
 
     return this.usersRepository.toPublic(user)

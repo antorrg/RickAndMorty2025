@@ -1,7 +1,7 @@
-export default {
+const eh = {
   catchController: (controller) => {
     return (req, res, next) => {
-      return controller(req, res, next).catch(next)
+      return Promise.resolve(controller(req, res, next)).catch(next)
     }
   },
 
@@ -19,8 +19,10 @@ export default {
 
   validJson: (err, req, res, next) => {
     if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
-      return res.status(400).json({ error: 'Invalid JSON format' })
+      return next(eh.middError('Invalid JSON format', 400))
     }
     return next(err)
   }
 }
+
+export default eh
